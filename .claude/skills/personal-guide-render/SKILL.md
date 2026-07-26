@@ -58,7 +58,7 @@ stage_raw = min(W.baseline, M1.baseline, M2.baseline, M4.baseline)
 
 ## Шаг 3. Выбрать доменную вставку
 
-Из `PACK-personal/pack/personal-development/04-work-products/personal-guide-seeds/`:
+Из `PACK-personal/04-work-products/personal-guide-seeds/`:
 - `knowledge-worker` → `domain-knowledge-worker.md`
 - `generic` → `domain-generic.md`
 

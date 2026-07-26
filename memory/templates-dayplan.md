@@ -184,7 +184,7 @@ agent: Стратег
 
 ### Применённые критерии отбора РП (PD.METHOD.017)
 
-> Source: [PD.METHOD.017](../../PACK-personal/pack/personal-development/03-methods/PD.METHOD.017-wp-selection.md) — отбор РП из (a) R1-R{N} активные фазы + (b) carry-over + (c) новые РП через WP Gate.
+> Source: [PD.METHOD.017](../../PACK-personal/03-methods/PD.METHOD.017-wp-selection.md) — отбор РП из (a) R1-R{N} активные фазы + (b) carry-over + (c) новые РП через WP Gate.
 
 - **Бюджет-fit:** ≤ {{лимит}}h активных РП (~{{мультипликатор}}x WakaTime), carry-over + новые ≤ {{остаток}}h.
 - **Carry-over триаж:** {{какие РП перенесены и почему — блокер снялся / нужна была неделя / частичный прогресс}}.

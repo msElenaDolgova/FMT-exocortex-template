@@ -39,6 +39,30 @@ fi
 LOG_FILE="${IWE_DAY_CLOSE_LOG:-$HOME/logs/day-close.log}"
 # === /КОНФИГУРАЦИЯ ===
 
+# --- Логический день (WP-43): окно сбора коммитов [логический_день CUTOFF:00, логический_день+1 CUTOFF:00) ---
+# День не обязательно совпадает с календарным: работа до day_cutoff_hour (дефолт 4) относится к вчера
+# (закрытие в 00:37 закрывает вчера, а не сегодня — чинит эпизод 30.06 из design-unified-day-ritual-2iwe.md).
+DAY_CONFIG="$DS_STRATEGY/exocortex/day-rhythm-config.yaml"
+CUTOFF_HOUR=$(python3 -c "
+import yaml
+try:
+    d = yaml.safe_load(open('$DAY_CONFIG'))
+    print(d.get('day_open', {}).get('day_cutoff_hour', 4))
+except Exception:
+    print(4)
+" 2>/dev/null || echo 4)
+CUTOFF_HOUR="${CUTOFF_HOUR:-4}"
+CURRENT_HOUR=$(date +%-H)
+if [ "$CURRENT_HOUR" -lt "$CUTOFF_HOUR" ]; then
+  LOGICAL_DATE=$(date -v-1d +%Y-%m-%d 2>/dev/null || date -d "yesterday" +%Y-%m-%d)
+else
+  LOGICAL_DATE=$(date +%Y-%m-%d)
+fi
+WINDOW_UNTIL_DATE=$(date -v+1d -j -f "%Y-%m-%d" "$LOGICAL_DATE" +%Y-%m-%d 2>/dev/null || date -d "$LOGICAL_DATE + 1 day" +%Y-%m-%d)
+CUTOFF_HHMM=$(printf '%02d:00:00' "$CUTOFF_HOUR")
+WINDOW_SINCE="$LOGICAL_DATE $CUTOFF_HHMM"
+WINDOW_UNTIL="$WINDOW_UNTIL_DATE $CUTOFF_HHMM"
+
 # Цвета
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -109,7 +133,7 @@ PYEOF
     local repo_name
     repo_name=$(basename "$repo")
     local today_commits
-    today_commits=$(git -C "$repo" log --since="today 00:00" --oneline --no-merges 2>/dev/null | wc -l | tr -d ' ')
+    today_commits=$(git -C "$repo" log --since="$WINDOW_SINCE" --until="$WINDOW_UNTIL" --oneline --no-merges 2>/dev/null | wc -l | tr -d ' ')
     if [ "$today_commits" -gt 0 ]; then
       local match
       match=$(echo "$dir_map" | awk -F'\t' -v d="$repo_name" '$1==d {print $2"\t"$3; exit}')

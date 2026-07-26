@@ -17,7 +17,7 @@
 
 ## Как создавать
 
-1. Возьми шаблон из `PACK-personal/pack/personal-development/04-work-products/lifework-templates/`
+1. Возьми шаблон из `PACK-personal/04-work-products/lifework-templates/`
 2. Создай здесь файл по рекомендуемому имени
 3. Стратег читает эти файлы на сессии (шаг 5b «Линза калибра») для измерения C_act
 

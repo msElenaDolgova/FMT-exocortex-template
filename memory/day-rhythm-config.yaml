@@ -9,6 +9,9 @@ day_open:
   interactive: false            # false = Day Open одним блоком. true = промежуточные вопросы.
   calendar_ids: []              # Calendar IDs to check. Empty = all available calendars.
                                 # Examples: ['primary', 'work@company.com', 'team-calendar-id@group']
+  day_cutoff_hour: 4            # WP-43: граница логических суток. Работа до этого часа считается предыдущим днём
+                                 # (закрытие в 00:37 закрывает вчера, а не сегодня). Используется day-open-scaffold.sh
+                                 # (дефолтная дата DayPlan) и day-close.sh (окно сбора коммитов за день).
 
 news:
   enabled: false                # Enable news digest at Day Open (requires WebSearch)

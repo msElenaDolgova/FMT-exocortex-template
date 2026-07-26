@@ -114,7 +114,7 @@ routing:
   ```bash
   IWE_ROOT="${IWE_ROOT:-$HOME/IWE}"
   cd "$IWE_ROOT/DS-principles-curriculum"
-  PACK_FORM_089="$IWE_ROOT/PACK-personal/pack/personal-development/02-domain-entities/formalizations/PD.FORM.089-learner-rcs.md"
+  PACK_FORM_089="$IWE_ROOT/PACK-personal/02-domain-entities/formalizations/PD.FORM.089-learner-rcs.md"
   # 1. Структура (A.1-A.11) + контракт Портного (B.1-B.9)
   python3 tools/v4-lint.py porter <subsection.md>
   # 2. Кросс-руководная согласованность
@@ -202,7 +202,7 @@ routing:
   ```bash
   IWE_ROOT="${IWE_ROOT:-$HOME/IWE}"
   cd "$IWE_ROOT/DS-principles-curriculum"
-  PACK_FORM_089="$IWE_ROOT/PACK-personal/pack/personal-development/02-domain-entities/formalizations/PD.FORM.089-learner-rcs.md"
+  PACK_FORM_089="$IWE_ROOT/PACK-personal/02-domain-entities/formalizations/PD.FORM.089-learner-rcs.md"
   GUIDE_ID="<guide-id>"   # PD.GUIDE.<N> или N (1-4)
   # 1. Структурная полнота руководства (A.1-A.5, B.1-B.4, C.1-C.3)
   python3 tools/v4-lint.py guide --id "$GUIDE_ID" --pack "$PACK_FORM_089" specs/v4-reference/

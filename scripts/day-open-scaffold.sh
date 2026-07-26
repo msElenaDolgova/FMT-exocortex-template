@@ -20,9 +20,43 @@
 set -uo pipefail
 
 IWE="${IWE_ROOT:-$HOME/IWE}"
-DATE="${1:-$(date +%Y-%m-%d)}"
 CONFIG="$IWE/${IWE_GOVERNANCE_REPO:-DS-strategy}/exocortex/day-rhythm-config.yaml"
 SERVER_MODE="${IWE_SERVER_MODE:-0}"  # WP-283: 1 = Linux server, Mac-only MCP недоступен
+
+# --- YAML reader (uses python3 + yaml; fallback to grep) ---
+# Определена здесь (до вычисления DATE), т.к. логический день (ниже) читает day_cutoff_hour из конфига.
+read_yaml() {
+  local key="$1"
+  python3 -c "
+import yaml, sys
+try:
+    with open('$CONFIG') as f: d = yaml.safe_load(f)
+    keys = '$key'.split('.')
+    v = d
+    for k in keys:
+        v = v.get(k) if isinstance(v, dict) else None
+        if v is None: break
+    print(v if v is not None else '')
+except Exception:
+    pass
+" 2>/dev/null
+}
+
+# --- Логический день (WP-43): дефолтная дата DayPlan = логический день, не календарный ---
+# Работа до day_cutoff_hour (дефолт 4) считается предыдущим днём — иначе Day Open,
+# запущенный вручную в 01:00, создал бы DayPlan на "сегодня" вместо ещё не закрытого "вчера".
+if [ -z "${1:-}" ]; then
+  CUTOFF_HOUR=$(read_yaml "day_open.day_cutoff_hour")
+  CUTOFF_HOUR="${CUTOFF_HOUR:-4}"
+  CURRENT_HOUR=$(date +%-H)
+  if [ "$CURRENT_HOUR" -lt "$CUTOFF_HOUR" ]; then
+    DATE=$(date -v-1d +%Y-%m-%d 2>/dev/null || date -d "yesterday" +%Y-%m-%d)
+  else
+    DATE=$(date +%Y-%m-%d)
+  fi
+else
+  DATE="$1"
+fi
 
 # --- Pre-flight healthcheck (WP-7 ФDay-Open-Hardening) ---
 # day-open-preflight.sh — intentional local override (не входит в FMT template).
@@ -65,24 +99,6 @@ MONTH_NAMES=("" "января" "февраля" "марта" "апреля" "м�
 DOW_RU="${DOW_NAMES[$DOW_NUM]}"
 MONTH_RU="${MONTH_NAMES[$MONTH_NUM]}"
 YDAY_MONTH_RU="${MONTH_NAMES[$YDAY_MNUM]}"
-
-# --- YAML reader (uses python3 + yaml; fallback to grep) ---
-read_yaml() {
-  local key="$1"
-  python3 -c "
-import yaml, sys
-try:
-    with open('$CONFIG') as f: d = yaml.safe_load(f)
-    keys = '$key'.split('.')
-    v = d
-    for k in keys:
-        v = v.get(k) if isinstance(v, dict) else None
-        if v is None: break
-    print(v if v is not None else '')
-except Exception:
-    pass
-" 2>/dev/null
-}
 
 # --- Strategy_day guard (Ф6 WP-264) ---
 # Если сегодня strategy_day → не генерировать DayPlan (SKILL.md шаг 4).
