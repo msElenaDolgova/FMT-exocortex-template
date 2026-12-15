@@ -1,20 +1,33 @@
 name: IWE Cloud Scheduler (базовый)
 
-# Облачный планировщик IWE — базовый уровень (без LLM).
-# Выполняет задачи, которые не требуют Claude API:
-# - Backup memory/ и CLAUDE.md в exocortex/
-# - Health check ночной автоматики
+# IWE cloud scheduler — baseline level (no LLM).
+# Runs tasks that do not require the Claude API:
+# - Backup memory/ into exocortex/ (CLAUDE.md — NOT here, see #172: the root CLAUDE.md is backed up locally by day-close.sh)
+# - Health check of the nightly automation
 #
-# Для пользователей шаблона FMT-exocortex-template.
-# Подробности: DP.SC.019 (PACK-digital-platform/08-service-clauses/)
+# For users of the FMT-exocortex-template template.
+# Details: DP.SC.019 (PACK-digital-platform/08-service-clauses/)
 #
-# Настройка:
-# 1. Создайте GitHub Secret: STRATEGY_REPO_TOKEN (PAT с доступом к DS-strategy)
-# 2. Укажите STRATEGY_REPO в env ниже (ваш DS-strategy репо)
+# Setup:
+# 1. Copy this file into YOUR OWN DS-strategy repository (not a fork of FMT-exocortex-template — see docs/CLOUD-SCHEDULER.md)
+# 2. Create a GitHub Secret: STRATEGY_REPO_TOKEN (a PAT with access to DS-strategy)
+# 3. Set STRATEGY_REPO in Settings → Variables of your repository
+#
+# issue #454: there used to be `if: github.repository == 'TserenTserenov/FMT-exocortex-template'`
+# at the job level — the idea was not to run the schedule on random forks of the template, but
+# the condition checked the NAME OF THE UPSTREAM REPOSITORY, not the fact of a fork — and so it equally
+# broke the only documented scenario (step 1 above): in YOUR OWN separate
+# DS-strategy repository github.repository is also never equal to
+# TserenTserenov/FMT-exocortex-template, so the workflow did not run ANYWHERE
+# except the template's upstream repository itself, where STRATEGY_REPO is not
+# configured in principle. Below is not an "extra protection against forks" but a restoration
+# of the only check that is actually needed: is STRATEGY_REPO configured. Not configured
+# (an ordinary fork of the template that nobody connected) → the "Skip" step below prints the
+# reason instead of failing silently.
 
 on:
   schedule:
-    # 01:00 UTC (04:00 MSK) — ночной цикл
+    # 01:00 UTC (04:00 MSK) — nightly cycle
     - cron: '0 1 * * *'
   workflow_dispatch:
     inputs:
@@ -29,7 +42,7 @@ on:
           - health-check
 
 env:
-  # Пользователь должен указать свой DS-strategy репо
+  # The user must specify their own DS-strategy repo
   STRATEGY_REPO: ${{ vars.STRATEGY_REPO || '' }}
   TZ: Europe/Moscow
 
@@ -47,17 +60,30 @@ jobs:
     steps:
       - name: Checkout strategy repo
         if: env.STRATEGY_REPO != ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: ${{ env.STRATEGY_REPO }}
           token: ${{ secrets.STRATEGY_REPO_TOKEN }}
           fetch-depth: 1
+          persist-credentials: true
 
       - name: Backup memory files
         if: env.STRATEGY_REPO != ''
         run: |
           DATE=$(date +%Y-%m-%d)
           BACKUP_DIR="exocortex"
+
+          # WP-7 Ф-Backup-Resilience-Audit (27.07): если exocortex/ в .gitignore этого
+          # репозитория (пилот мог осознанно вынести память из git — личные данные,
+          # см. WP-500 Ф3), git add ниже молча ничего не сделает и джоба каждую ночь
+          # будет писать "No changes to backup", не объясняя причину. Явный skip вместо
+          # тихого no-op — офсайт-защита памяти в этом случае идёт другим каналом
+          # (например restic на собственном сервере), не этим GitHub Actions job.
+          if git check-ignore -q "$BACKUP_DIR" 2>/dev/null; then
+            echo "⚠️  $BACKUP_DIR/ в .gitignore этого репозитория — облачный бэкап памяти пропущен."
+            echo "    Офсайт-защита memory/ обеспечивается другим каналом (см. свою backup-policy)."
+            exit 0
+          fi
 
           mkdir -p "$BACKUP_DIR"
 
@@ -70,11 +96,12 @@ jobs:
             echo "✓ Memory files backed up"
           fi
 
-          # Копируем CLAUDE.md из корня workspace если есть
-          if [ -f "CLAUDE.md" ]; then
-            cp "CLAUDE.md" "$BACKUP_DIR/CLAUDE.md"
-            echo "✓ CLAUDE.md backed up"
-          fi
+          # CLAUDE.md НЕ копируется из облака (#172). Слот exocortex/CLAUDE.md семантически =
+          # бэкап КОРНЕВОГО CLAUDE.md рабочей папки: restore-from-exocortex.sh разворачивает его
+          # в $WORKSPACE_DIR/CLAUDE.md. Облако клонирует только STRATEGY_REPO и физически не видит
+          # корневой CLAUDE.md (в слоёной топологии он не лежит ни в одном репо), а CLAUDE.md самого
+          # STRATEGY_REPO уже под git в этом же репо. Корневой бэкапит day-close.sh локально —
+          # это единственно возможное место. Не возвращать копирование сюда (затрёт локальный бэкап).
 
           # Проверяем, есть ли изменения
           if git diff --quiet -- "$BACKUP_DIR/"; then
@@ -93,6 +120,7 @@ jobs:
         run: |
           echo "⚠️ STRATEGY_REPO не настроен. Укажите в Settings → Variables → STRATEGY_REPO"
           echo "Формат: username/repo-name"
+          echo "Если вы видите это в форке FMT-exocortex-template: этот workflow не предназначен для запуска здесь — см. docs/CLOUD-SCHEDULER.md, шаг 1 (скопировать в свой DS-strategy репозиторий)."
 
   health-check:
     name: Health check (ночная автоматика)
@@ -104,17 +132,18 @@ jobs:
     steps:
       - name: Checkout strategy repo
         if: env.STRATEGY_REPO != ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: ${{ env.STRATEGY_REPO }}
           token: ${{ secrets.STRATEGY_REPO_TOKEN }}
           fetch-depth: 100
+          persist-credentials: true
 
       - name: Checkout additional repos
         if: env.STRATEGY_REPO != ''
         env:
           GH_TOKEN: ${{ secrets.STRATEGY_REPO_TOKEN }}
-          # Через запятую: owner/repo. Пользователь указывает свои репо.
+          # Comma-separated: owner/repo. The user specifies their own repos.
           HEALTH_CHECK_REPOS: ${{ vars.HEALTH_CHECK_REPOS || '' }}
         run: |
           mkdir -p /tmp/repos
@@ -269,3 +298,4 @@ jobs:
         if: env.STRATEGY_REPO == ''
         run: |
           echo "⚠️ STRATEGY_REPO не настроен. Укажите в Settings → Variables → STRATEGY_REPO"
+          echo "Если вы видите это в форке FMT-exocortex-template: этот workflow не предназначен для запуска здесь — см. docs/CLOUD-SCHEDULER.md, шаг 1 (скопировать в свой DS-strategy репозиторий)."

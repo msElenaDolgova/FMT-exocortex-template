@@ -33,7 +33,25 @@
 | Мой домен | PACK-my-domain | MD | {{WORKSPACE_DIR}}/PACK-my-domain/pack/my-domain/ |
 ```
 
-### 2. (Опционально) Установи автоматический inbox-check
+### 2. Подключи Экстрактор к своей подписке (нужно для Headless-сценариев)
+
+Headless-сценарии (Inbox-Check, launchd/systemd) запускают Claude Code без интерактивного логина — нужен долгоживущий токен вашей подписки Claude Code (Pro/Max/Team/Enterprise):
+
+```bash
+bash "$IWE_TEMPLATE/roles/extractor/scripts/connect.sh"
+```
+
+Одна команда, один вход в браузере — скрипт объяснит, что делать, попросит вставить напечатанный токен и сам проверит подключение тестовым вызовом. Токен сохраняется локально в `~/.secrets/claude_code_oauth_token` (права 600) — та же конвенция, что и для остальных секретов шаблона (`scripts/add-secret.sh`).
+
+Токен читается из `~/.secrets/claude_code_oauth_token` (одна строка с токеном) или, если файла нет или он пуст, из `~/.secrets/claude-subscription` (строка `CLAUDE_CODE_OAUTH_TOKEN=<токен>`); переменная окружения `CLAUDE_CODE_OAUTH_TOKEN` сильнее обоих файлов.
+
+**Подписка сильнее прокси и API-ключа.** Если токен найден, экстрактор сбрасывает `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` и `ANTHROPIC_CUSTOM_HEADERS` (в том числе те, что подтянул `~/.config/aist/env`) и ходит напрямую в Anthropic: токен подписки не принимает ни LLM-прокси, ни чужой шлюз, а такой прокси к тому же может не пропускать описания инструментов, и запуск «успешно» заканчивается без отчёта. Это касается только Claude Code; другой `AI_CLI` сохраняет своё окружение. Если вы сознательно работаете через свой шлюз или API-ключ, задайте `IWE_EXTRACTOR_USE_API_ENV=1`: окружение остаётся как есть, а токен подписки в этом запуске не передаётся.
+
+Токен со временем может протухнуть (срок жизни официально не документирован) — если Inbox-Check начал падать, `extractor.sh` покажет в логе подсказку перезапустить `connect.sh`. Проверить сохранённый токен без нового входа: `connect.sh --check`.
+
+Интерактивные сценарии (Session-Close, On-Demand) подключения не требуют — они выполняются внутри вашей уже открытой сессии Claude Code.
+
+### 3. (Опционально) Установи автоматический inbox-check
 
 ```bash
 cd {{WORKSPACE_DIR}}/FMT-exocortex-template/roles/extractor
@@ -42,14 +60,14 @@ bash install.sh
 
 Это установит launchd-агент для проверки inbox каждые 3 часа.
 
-### 3. Ручной запуск
+### 4. Ручной запуск
 
 ```bash
-# Inbox-check (без launchd)
-bash {{WORKSPACE_DIR}}/FMT-exocortex-template/roles/extractor/scripts/extractor.sh inbox-check
+# Inbox-check (без launchd) — через собранную runtime-копию, НЕ сырой файл в FMT
+bash "$IWE_RUNTIME/roles/extractor/scripts/extractor.sh" inbox-check
 
 # Knowledge Audit
-bash {{WORKSPACE_DIR}}/FMT-exocortex-template/roles/extractor/scripts/extractor.sh audit
+bash "$IWE_RUNTIME/roles/extractor/scripts/extractor.sh" audit
 ```
 
 ## Как работает
@@ -81,7 +99,20 @@ Knowledge Extraction Pipeline:
 | `prompts/inbox-check.md` | Промпт: headless проверка inbox |
 | `prompts/knowledge-audit.md` | Промпт: аудит Pack'ов |
 | `scripts/extractor.sh` | Скрипт запуска (аналог strategist.sh) |
+| `scripts/extractor-branches-prune.sh` | Отчёт о брошенных ветках `extractor/*` прошлых прогонов; удаление — только по флагу |
 | `scripts/launchd/` | launchd plist для inbox-check |
+
+### Публикация и брошенные ветки
+
+Экстрактор публикует коммит только через гейт публикации (`scripts/lib/publish-gate.sh` в governance-репозитории, его доставляет `update.sh`). Гейта нет — коммит остаётся локальным, в логе ошибка «publish-gate.sh not found». После `update.sh`: в режимах, работающих в основной копии (`session-close`, `on-demand`), следующий прогон опубликует этот же коммит; в изолированных режимах (`inbox-check`, `session-close-feed`, `git-diff-feed`) коммит остаётся в ветке `extractor/*`, а исходные заметки на сервере остаются неразобранными и будут разобраны заново.
+
+Прошлые прогоны могли оставить ветки `extractor/*` локально и на origin. Отчёт без изменений:
+
+```bash
+bash "$IWE_TEMPLATE/roles/extractor/scripts/extractor-branches-prune.sh"
+```
+
+Сравнение идёт с `origin/HEAD` (другую ветку задаёт `--base`). Ветка помечается `published`, если каждый её коммит уже есть в управляющей ветке (перенесён cherry-pick или ветка — её предок); `KEEP` — в ней есть неопубликованные коммиты, коммиты слияния или проверка не удалась; такие ветки скрипт не удаляет никогда. `--apply` удаляет опубликованные локальные ветки, `--apply-remote --yes` — опубликованные ветки на origin. Решение об удалении за владельцем установки.
 
 ## Принципы
 

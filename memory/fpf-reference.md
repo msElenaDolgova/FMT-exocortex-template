@@ -1,5 +1,5 @@
 ---
-valid_from: 2026-04-06
+valid_from: 2026-10-11
 originSessionId: 9a0e726a-951e-4408-9e02-94d7eeffbf74
 
 type: reference
@@ -8,13 +8,15 @@ domains: [reference]
 status: active
 owner: user
 schema_version: 1
+fpf_version: "e2c6ac1e97dae9b9f54f707477f7d86a12d91852"
+fpf_synced_at: 2026-10-11
 
 name: "fpf-reference"
-description: "Справочник FPF паттернов применимых в IWE: структура, ключевые Part C (C.11-C.28), трансляция терминов"
+description: "Справочник FPF паттернов применимых в IWE: состав экосистемы (Core + DPF-сьюты), ключевые Part C (C.11-C.28), трансляция терминов"
 ---
 # FPF (First Principles Framework) — справочник
 
-> Источник: `{{HOME_DIR}}/IWE/FPF/FPF-Spec.md` (4.6 MB, ~50000 строк)
+> Источник: репозиторий `ailev/FPF`, локальная копия `{{HOME_DIR}}/IWE/FPF/`, ревизия закреплена полем `fpf_version` во frontmatter. Размер и число строк намеренно не дублируются.
 
 ## Когда читать FPF
 
@@ -26,10 +28,38 @@ description: "Справочник FPF паттернов применимых �
 ## Как читать
 
 - НЕ читать целиком
-- Сначала оглавление (первые 200 строк), потом нужную секцию
-- Grep для конкретных паттернов (например, `A.7` для Strict Distinction)
+- Сначала найти заголовок нужной части: `grep -nE '^#{1,4} .*Part [A-G]' FPF-Spec.md`
+- Затем искать точный код/заголовок паттерна (например, `grep -n 'A\.7' FPF-Spec.md`) и читать ограниченный диапазон вокруг совпадения
 
-## Структура FPF
+## Состав репозитория FPF
+
+FPF — не один файл, а ядро + комплекты доменных фреймворков (DPF). Состав соответствует `fpf_version` из frontmatter:
+
+- **FPF Core** — `FPF-Spec.md`, части Part A–G (структура ниже)
+- Наборы DPF лежат в подпапке `FPF/DPFs/`, не в корне — на сегодня четыре:
+  - **Foundational Thinking DPF Suite** — `DPFs/Foundational Thinking DPF Suite/`: фундаментальные DPF (математическая практика, математическое моделирование, физическое, вычислительное и нотационное мышление) + `README.md` и `FOUNDATIONAL-THINKING-DPF-SUITE-REFERENCE.md`
+  - **Engineering DPF Suite** — `DPFs/Engineering DPF Suite/`: доменные фреймворки инженерии (системная инженерия и др.) + `README.md` и `ENGINEERING-DPF-SUITE-REFERENCE.md`
+  - **Management DPF Suite** — `DPFs/Management DPF Suite/`: доменные фреймворки управления и стратегирования + `README.md`
+  - **Human Capability Engineering DPF Suite** — `DPFs/Human Capability Engineering DPF Suite/`: развитие способностей человека, включая `HCD.*` (Human Capability Development) + `README.md`
+- **Narrativization DPF** — `DPFs/Narrativization-and-Narrative-Studies-Principles-Framework.md` (нарративизация)
+- Состав наборов меняется (автор переносит и добавляет их) — полный и актуальный список → `FPF/DPFs/README.md`, не этот файл
+
+### Точки входа в репозитории FPF
+
+- `Readme.md` — раздел «What is in this repository»: выбор публикации под задачу
+- `USING-FPF.md` — «Using FPF and its DPF Suites»: поиск паттернов по ID через rg, устройство секций паттерна, связывание методов через Suite Reference
+- В каждом сьюте: `README.md` (обзор) + `*-SUITE-REFERENCE.md` (связи между DPF сьюта)
+
+### Поиск знаний по DPF
+
+Ищи по ID паттерна по всему репозиторию, не только по Core:
+
+```bash
+rg -n 'HCD\.1' {{HOME_DIR}}/IWE/FPF        # паттерн из Human Capability Engineering DPF Suite
+rg -n 'A\.7' {{HOME_DIR}}/IWE/FPF/FPF-Spec.md  # паттерн Core
+```
+
+## Структура FPF Core (FPF-Spec.md)
 
 - **Part A** — Kernel: Holon, BoundedContext, Role-Method-Work, Signature Stack
 - **Part B** — Aggregation (Γ), Trust (F-G-R), Evolution Loop
@@ -128,11 +158,11 @@ description: "Справочник FPF паттернов применимых �
 |------------|----------------------|-----------------|
 | Holon | Компонент с определённой границей (часть и целое) | A.1 — декомпозиция систем |
 | Bounded Context (A.1.1) | Контекст с чётким scope: свой язык, свои правила | DDD, микросервисы |
-| F-G-R (Fact/Guess/Rumor) | Факт / предположение / слух — уровень доверия к данным | B.3 — оценка решений |
+| F-G-R (Formality / ClaimScope / Reliability) | Формальность, охват утверждения, надёжность — по каким осям оценивается обоснованность утверждения | C.2, C.2.2, C.2.3; применяется в B.3 |
 | Role ≠ Method ≠ Work (A.7) | Кто делает ≠ как делает ≠ конкретное выполнение | Проектирование процессов |
 | Role Assignment (A.2.1) | Система в роли: `система#роль:контекст` — функциональное участие системы; роль сама не работает | Pack-онтология ролей, distinctions.md HD #26 |
-| Service Polysemy (A.6.8) | Сервис = обещание + провайдерская роль + метод оказания + работа оказания + свидетельства. Сервис ≠ метод | DP сервисы MAP.002 vs FPF ситуация оказания |
-| Mastery as Role (A.2) | Мастерство::роль — роль части экзокортекса/организма в деятельности. ≠ степень мастерства (характеристика) | PACK-personal cp.skl, distinctions.md HD #32 |
+| Service-word restoration (A.6.P §4.11a) | «Сервис» не задаёт один FPF-референт: восстановить обещание, роль/назначение, метод, работу, носитель, состояние, свидетельство или прямое отношение | DP сервисы MAP.002 vs точные FPF-объекты и отношения |
+| Mastery-word restoration (A.1.SCR) | `U.Mastery` не вводится: различить способность носителя, обучение/работу, оценку, характеристику качества или точный целостный носитель | PACK-personal cp.skl, distinctions.md HD #32 |
 | Alpha | Ключевой рабочий продукт, по которому отслеживается прогресс | Управление проектами |
 | Mereology | Отношение «часть-целое» между компонентами | Архитектура, composition |
 | Affordance | Что компонент позволяет делать пользователю | API design, UX |
@@ -140,6 +170,19 @@ description: "Справочник FPF паттернов применимых �
 | Lawful Comparison (A.19) | Сравнение вариантов по одинаковым критериям | Выбор архитектуры (/archgate) |
 | Strict Distinction (A.7) | Разные вещи — разные имена. Не смешивать в одном типе/enum | Code review, именование |
 
+## Терминология ailev ↔ IWE (DPF/SPF/TPF/LPF, WP-448 Ф8)
+
+> Анатолий Левенчук (ailev) переименовал Second Principles Framework в DPF (Domain Principles Framework), стек `FPF → DPF → LPF`. В IWE переименование не планируется — только сноски (CLAUDE.md §1, SPF/README.md). Таблица ниже — словарь перевода при чтении его текстов.
+
+| ailev-термин | IWE-эквивалент | Примечание |
+|---|---|---|
+| DPF (Domain Principles Framework) | Pack (SPF-инстанс) | формальная эквивалентность, не переименование |
+| TPF (Third Principles Framework) | DS + операционный слой агента | процессный TPF vs контентный TPF — см. [[TPF ≠ DS]] |
+| LPF (практики роли конкретного носителя) | партикулярные практики роли (Lifework/ + оперативные фрагменты) | cross-cutting классификация фрагментов, не отдельный контейнер (WP-448 Ф11) |
+| `E.4.DPF` (authoring-каркас) | `SPF/pack-template/` + `SPF/process/01-11` | оба задают форму и процесс наполнения домена |
+| NSTD (слоты метод-карточки: Forces, Bias-Annotation, ...) | `_method-card-template.md` (обогащение — WP-448 Ф9) | наш формат карточки метода обогащается двумя разделами по образцу NSTD |
+| Нарративизация (narrativization) | Фабрика руководств (WP-364) | метод превращения структуры в учебный текст — берём по ссылке, без дублирования содержания |
+
 ## Обновление
 
-Периодически: `cd {{HOME_DIR}}/IWE/FPF && git pull`
+Периодически: `git -C {{HOME_DIR}}/IWE/FPF pull`. FPF обновляется ~раз в 2 недели (апстрим). После pull — проверить `memory/fpf-term-map.yaml` на новые переименования (WP-481 Ф11).

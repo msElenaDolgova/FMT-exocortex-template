@@ -1,0 +1,310 @@
+# Машиночитаемая карта доменов данных IWE — источник истины для ADR-004.
+# Человекочитаемое резюме: docs/adr/ADR-004-data-domain-map.md
+#
+# Происхождение: РП-526 (Новая структура IWE) Ф2/Ф3, пир-сессии Claude+Kimi и Claude+Codex
+# (2026-08-16). Схема прошла архитектурную оценку и код-ревью в исходном контексте пользователя;
+# перенесена сюда как рекомендуемая структура для новых пользователей IWE.
+#
+# `homes` использует ролевые метки хранилищ (см. ADR-004 § «Роли хранилищ»), а не имена
+# конкретных репозиториев — имя репозитория выбирает сам пользователь.
+layer: L1
+
+schema_version: 1
+generated: "2026-08-16"
+updated: "2026-11-30"
+# 2026-08-28: homes доменов 2.5/2.6 исправлены с "governance-personal" на
+# "machine-dialogue" — отражает поправку пилота от 2026-08-18 (WP-526 Ф5),
+# не отражённую в шаблоне до этой правки. См. ADR-004 § «Поправка 2026-08-18».
+# Роль → семья репозитория (префикс): governance-personal → DS-*,
+# personal-data/personal-declarative → PD-*, promoted-knowledge → PACK-*,
+# personal-development → DS-* (одно хранилище «Личное развитие», папка на умение;
+# поправка ADR-004 2026-11-30),
+# machine-dialogue → MC-* (на старте один репозиторий MC-sessions, расширение
+# семьи требует отдельного ADR — прецедент: ADR-006, второй репозиторий MC для
+# журнала маршрутизации, личный контекст, не часть шаблона), platform-runtime → вне git.
+
+# Политика уровней чувствительности (стиль NIST SP 800-122, адаптировано под личный масштаб
+# одного носителя данных). Каждый tier определяет минимальный контроль и цикл пересмотра один
+# раз здесь — домены ниже только ссылаются на tier по имени (`sensitivity:`).
+sensitivity_policy:
+  public:
+    min_controls: "нет обязательных — можно публиковать/шарить открыто"
+    review_cadence: annual
+  internal:
+    min_controls: "доступ ограничен пользователем и его агентами сессии; не публиковать вовне"
+    review_cadence: annual
+  confidential:
+    min_controls: "доступ на чтение ограничен пользователем; альтернативные контроли допустимы вместо физического карантина — см. enforcement конкретного домена"
+    review_cadence: quarterly
+  restricted:
+    min_controls: "доступ только по явному согласию/только для юридических вопросов; физическая изоляция или шифрование обязательны; логирование доступа обязательно"
+    review_cadence: monthly
+
+# Правило производности: sensitivity — источник истины, quarantine — производное поле.
+# restricted => quarantine=true всегда, без исключений. confidential => quarantine может быть
+# false, если у домена есть альтернативный контроль (указан в его enforcement).
+# internal/public => quarantine=false.
+quarantine_derivation: "restricted=>quarantine=true (без исключений); confidential=>quarantine по месту (см. enforcement); internal/public=>quarantine=false"
+
+data_domains:
+  - domain: "2.1 факты о носителе"
+    type: "2.1"
+    quarantine: false
+    sensitivity: confidential
+    owner: personal
+    tempo: warm
+    allowed_flows: ["read-own", "write-own", "aggregate-anonymized"]
+    homes: ["personal-declarative (git)", "platform-runtime (опционально)"]
+    enforcement: "planned"
+    maturity: planned
+    notes: "содержит и контакты третьих лиц по поимённому исключению (2) П6 DP.M.643 (решение пилота 30.11.2026); контроль — приватность хранилища"
+
+  - domain: "2.2 события/телеметрия"
+    type: "2.2"
+    quarantine: false
+    sensitivity: confidential
+    owner: personal
+    tempo: hot
+    allowed_flows: ["read-own", "aggregate-anonymized"]
+    homes: ["personal-data (git, append-only)", "platform-runtime (опционально)"]
+    enforcement: "pre-commit hook (git-дом) + RLS (platform-дом, если используется)"
+    maturity: planned
+    notes: "confidential, не restricted — данные о себе, субъект данных = сам владелец; отдельные потоки (например здоровье) могут требовать индивидуального повышения tier"
+
+  - domain: "2.3 знания/captures"
+    type: "2.3"
+    quarantine: false
+    sensitivity: internal
+    owner: personal
+    tempo: warm
+    allowed_flows: ["read-own", "read-promoted", "write-own"]
+    homes: ["governance-personal: inbox/captures/ГГГГ-ММ.md (авторитетный дом сырья)", "вне-git память (восстанавливаемая проекция)", "personal-development: папка умения (конспекты курсов, планы занятий, репертуар)", "promoted-knowledge (Pack)"]
+    enforcement: "planned"
+    maturity: planned
+
+  - domain: "2.4 неформализуемое"
+    type: "2.4"
+    quarantine: true
+    sensitivity: restricted
+    owner: personal
+    tempo: none
+    allowed_flows: []
+    homes: ["явный карантин — не размещать"]
+    enforcement: "policy-only"
+    maturity: implemented
+
+  # 2026-11-27 (WP-526 Ф14): коды 2.5/2.6 сняты — диалоги не тип личной оси 2.1-2.4; дом прежний (machine-dialogue).
+  - domain: "диалоги агентов (прежний код 2.5)"
+    type: "machine-dialogue"
+    quarantine: false
+    sensitivity: confidential
+    owner: personal
+    tempo: "warm->cold"
+    allowed_flows: ["read-own", "read-KE"]
+    homes: ["machine-dialogue (MC-sessions)"]
+    enforcement: "planned (архивация в cold со временем, без удаления)"
+    maturity: partial
+    notes: "homes исправлен 2026-08-28: было governance-personal (sessions/) до поправки пилота 2026-08-18 (WP-526 Ф5) — см. ADR-004"
+
+  - domain: "диалоги на карантине (прежний код 2.6)"
+    type: "machine-dialogue-subset"
+    quarantine: true
+    sensitivity: restricted
+    owner: personal
+    tempo: none
+    allowed_flows: []
+    homes: ["machine-dialogue (тот же репозиторий физически, что у диалогов агентов, с отдельным access-контролем)"]
+    enforcement: "planned"
+    residual_risk: high
+    maturity: planned
+    notes: "homes исправлен 2026-08-28: было governance-personal — см. ADR-004"
+
+  - domain: "runtime/state"
+    type: "infra"
+    quarantine: false
+    sensitivity: internal
+    owner: personal
+    tempo: hot
+    allowed_flows: ["read-own", "write-own"]
+    homes: ["вне git (runtime-каталог платформы)"]
+    enforcement: "implemented (вне git по конструкции)"
+    maturity: implemented
+
+  - domain: "платформенные БД (опционально)"
+    type: "infra"
+    quarantine: false
+    sensitivity: confidential
+    owner: personal
+    tempo: "hot/warm"
+    allowed_flows: ["read-own", "write-own"]
+    homes: ["platform-runtime — не репозиторий"]
+    enforcement: "per-db RLS"
+    maturity: partial
+
+  - domain: "карантин вне оси"
+    type: "outside-axis"
+    quarantine: true
+    sensitivity: restricted
+    owner: personal
+    tempo: none
+    allowed_flows: []
+    homes: ["вне-git секреты/платёжное", "personal-data (data_type: outside-axis, вне git)"]
+    enforcement: "implemented (для секретов/платёжного — общепринятая практика)"
+    maturity: implemented
+
+  - domain: "код/скрипты — рабочая копия"
+    type: "code"
+    quarantine: false
+    sensitivity: internal
+    owner: personal
+    tempo: hot
+    allowed_flows: ["read-any-agent", "write-own-session"]
+    homes: ["рабочий репозиторий пользователя, scripts/"]
+    enforcement: "none"
+    maturity: implemented
+
+  - domain: "код/скрипты — промотированная копия"
+    type: "code"
+    quarantine: false
+    sensitivity: internal
+    owner: personal
+    tempo: warm
+    allowed_flows: ["read-any-agent"]
+    homes: ["FMT-exocortex-template/scripts/"]
+    enforcement: "script-promote.sh (gate on write)"
+    maturity: implemented
+    notes: "internal, не public — публикация шаблона как открытого проекта отдельное решение"
+
+  - domain: "планы/рабочие контексты"
+    type: "governance"
+    quarantine: false
+    sensitivity: confidential
+    owner: personal
+    tempo: hot
+    allowed_flows: ["read-own", "write-own"]
+    homes: ["governance-personal (без активного потока телеметрии, без единого растущего файла знаний внутри)"]
+    enforcement: "planned"
+    maturity: planned
+    notes: "confidential — планы и рабочие контексты владельца; имена и рабочие роли идентифицируемых третьих лиц (команда, партнёры) и рабочие сведения о них в рамках общей работы (поручения, сроки, договорённости, результат) — не чужие личные данные; их контакты, оценки личных качеств, здоровье и личные обстоятельства — вне git (граница П6 DP.M.643, решения пилота 30.11.2026)"
+
+# Роли хранилищ (WP-526 Ф16, 2026-11-30). Поле `homes` доменов выше ссылается на эти роли либо на дом вне
+# ролей (вне git, код).
+# Пять полей на роль:
+#   created_when — когда хранилище появляется: setup (при установке на компьютер или онбординге в браузере) / first_write (при первой
+#                  записи) / explicit (по явному запросу человека) / outside_git (вне git);
+#   created_by   — кто и каким путём его создаёт (компьютер / браузерный путь);
+#   writers      — кто в него пишет; status: confirmed (писатель работает) / hypothesis (по
+#                  устройству должен, живой записи ещё нет или она не проверена);
+#   when_missing — что делает помощник, если хранилища нет: offer_create (предложить создать) /
+#                  fallback (запасной путь с предупреждением) / refuse (отказать с сообщением) /
+#                  none (ничего, роль необязательна);
+#   secrets      — режим секретов и чужих личных данных (П6 DP.M.643: по умолчанию вне git).
+# Поля записывают РЕШЁННОЕ состояние. Если решение ещё не реализовано, рядом стоит поле с суффиксом
+# `_current` — как работает сейчас (created_when_current, when_missing_current, secrets_current); без него решённое
+# и действующее совпадают. Исключение: значение с пометкой «предложение» в заметке — ещё не решение.
+# Значения when_missing шире формулировки Ф16 («предложить / отказать /
+# оставить указатель»): указатель — в when_missing_notes, добавлены fallback и none.
+# Имена репозиториев — пример; имя выбирает пользователь, семья (префикс) — из ADR-004.
+storage_roles:
+  - role: governance-personal
+    family: "DS-*"
+    created_when: setup
+    created_by: "компьютер — setup.sh; браузерный путь — create_personal_data_space (план по умолчанию; после WP-526 Ф18 — новый план «только стратегия»)"
+    writers:
+      - {who: "человек и его агенты в сессиях (планы, рабочие контексты, сырые заметки inbox/captures/)", status: confirmed}
+    when_missing: offer_create
+    when_missing_notes: "предложение Ф16, решением ещё не записано: без хранилища не работают открытие и закрытие сессий; помощник предлагает установку или create_personal_data_space, запасного дома нет"
+    secrets: "секреты и контакты третьих лиц — вне git; имя, рабочая роль и рабочие сведения о человеке в рамках общей работы (поручения, сроки, договорённости, результат) в планах и рабочих контекстах (в том числе в сырых заметках inbox/captures/) — не чужие личные данные (граница П6 DP.M.643, решения пилота 30.11.2026); оценки личных качеств, здоровье и личные обстоятельства третьих лиц — вне git"
+
+  - role: personal-data
+    family: "PD-*"
+    created_when: first_write
+    created_when_current: setup  # только браузерный путь (план по умолчанию)
+    created_by: "браузерный путь — решение 2026-11-27 (ADR-004, поправка, п.3): помощник предлагает, человек подтверждает своим токеном; реализация — WP-526 Ф18 (раздел А, РП-560); сейчас создаётся сразу при онбординге планом по умолчанию. Компьютер — путь не определён (setup.sh его не создаёт, вне договора Ф18)"
+    writers:
+      - {who: "помощник по просьбе человека через инструмент записи событий (замер 27.11: содержимое сверх стартового файла в 17 из 41 хранилища)", status: confirmed}
+    when_missing: offer_create
+    when_missing_notes: "до создания — одна строка-указатель во входящих governance-personal без содержимого события (ADR-004, поправка 2026-11-27, п.3); общего запасного дома нет; реализация — WP-526 Ф18 раздел А, действующее поведение инструмента записи без хранилища не проверено"
+    secrets: "вне git; отдельные потоки (здоровье) могут требовать повышения уровня"
+
+  - role: personal-declarative
+    family: "PD-*"
+    created_when: first_write
+    created_when_current: setup  # только браузерный путь (план по умолчанию)
+    created_by: "как у personal-data: браузерный путь — предложение помощника и подтверждение человеком, реализация — WP-526 Ф18 (раздел А, РП-560), сейчас — сразу при онбординге; компьютер — путь не определён"
+    writers:
+      - {who: "помощник по просьбе человека через инструмент записи фактов (замер 27.11: содержимое сверх стартового файла в 11 из 41 хранилища)", status: confirmed}
+    when_missing: offer_create
+    when_missing_notes: "как у personal-data: одна строка-указатель без содержимого факта; реализация — WP-526 Ф18 раздел А, действующее поведение не проверено"
+    secrets: "секреты — вне git; контакты третьих лиц — в git по поимённому исключению (2) П6 DP.M.643 (решение пилота 30.11.2026): только в приватном хранилище, единственный контроль — его приватность; условия пересмотра — в П6; прочие чужие личные данные (оценки личных качеств, здоровье, личные обстоятельства третьих лиц) — вне git"
+
+  - role: promoted-knowledge
+    family: "PACK-*"
+    created_when: explicit
+    created_by: "компьютер — /pack-new; браузерный путь — personal_create_pack или create_repository(template_type=pack)"
+    writers:
+      - {who: "человек и агент при оформлении знания (Capture-to-Pack)", status: confirmed}
+    when_missing: offer_create
+    when_missing_notes: "до создания знание остаётся сырым в inbox/captures/ governance-personal; создание пака — только по явному решению человека"
+    secrets: "не хранятся; пак может стать публичным"
+
+  - role: platform-runtime
+    family: "вне git"
+    created_when: outside_git
+    created_by: "платформа (сервисы и их БД); в дистрибутиве — необязательна"
+    writers:
+      - {who: "сервисы платформы", status: confirmed}
+    when_missing: none
+    when_missing_notes: "проекция, восстанавливается из git-домов; её отсутствие не блокирует работу"
+    secrets: "секреты платформы — в отдельном хранилище секретов, не в этой роли и не в git; размещение секретов браузерного пути не проверено (WP-526 Ф16)"
+
+  - role: machine-dialogue
+    family: "MC-*"
+    created_when: first_write
+    created_when_current: explicit
+    created_by: "решение 2026-11-27 (ADR-004, поправка, п.4): при первой записи диалога охранник сессий предлагает создать репозиторий; реализация — WP-526 Ф18 (раздел Б, предложен РП-561); сейчас — по явному запросу (каталог семей платформы)"
+    writers:
+      - {who: "охранник сессий и агенты при закрытии сессий", status: confirmed}
+    when_missing: offer_create
+    when_missing_current: fallback
+    when_missing_notes: "до реализации — запасной путь $GOV_REPO/sessions с предупреждением; сломанный MC-sessions или недоступный IWE_SESSIONS_ROOT — явная ошибка без запасного пути (раздел ADR-004 о session-guard.sh)"
+    secrets: "диалоги на карантине — в том же доме с ограничением доступа (поимённое исключение (1) П6 DP.M.643)"
+    secrets_current: "ограничение доступа к диалогам на карантине ещё не реализовано (DP.ROLE.085, ADR-004 «Что не входит»); до реализации единственный контроль — приватность хранилища (П6 DP.M.643, исключение (1))"
+
+  - role: personal-development
+    family: "DS-*"
+    created_when: first_write
+    created_by: "навык создания репозиториев (именованный проект, template_type notes) при первой записи материала умения или по явному запросу (ADR-004, поправка 2026-11-30)"
+    writers:
+      - {who: "человек и его помощник (конспекты, планы занятий, репертуар)", status: hypothesis}
+    when_missing: offer_create
+    when_missing_notes: "предложить создать одно хранилище «Личное развитие» с папкой умения; отдельный репозиторий под одно умение — только по исключению п.3 поправки"
+    secrets: "не хранятся; доступ наставнику — явное решение владельца"
+
+# L1/L2/L3 — секции внутри CLAUDE.md шаблона (платформа/staging/авторское), не отдельные
+# репозитории (другой уровень гранулярности). Sensitivity не применяется — это конфигурационные
+# слои платформы, не данные.
+governance_layers:
+  - domain: "L1 платформа"
+    type: "layer"
+    tempo: cold
+    allowed_flows: ["read-any"]
+    homes: ["CLAUDE.md, секции платформы"]
+    enforcement: "update.sh"
+    maturity: planned
+
+  - domain: "L2 staging"
+    type: "layer"
+    tempo: warm
+    allowed_flows: ["read-any"]
+    homes: ["CLAUDE.md, секция staging"]
+    enforcement: "none"
+    maturity: planned
+
+  - domain: "L3 авторское"
+    type: "layer"
+    tempo: hot
+    allowed_flows: ["read-any"]
+    homes: ["CLAUDE.md, авторская секция"]
+    enforcement: "none"
+    maturity: planned

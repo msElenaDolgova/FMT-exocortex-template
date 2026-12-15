@@ -1,24 +1,24 @@
 #!/bin/bash
-# dt-collect.sh — сбор данных активности для ЦД (WP-106, WP-139)
+# dt-collect.sh — collect activity data for the DT (WP-106, WP-139)
 #
-# Архитектура: ядро (L3, шаблон) + плагины (L4, personal)
-#   Ядро: WakaTime, git, sessions, WP, health, multiplier, registry, Pack, notes, scheduler reports
-#   Плагины: collectors.d/*.sh — персональные коллекторы (Scout, QA бота, публикации и др.)
+# Architecture: core (L3, template) + plugins (L4, personal)
+#   Core: WakaTime, git, sessions, WP, health, multiplier, registry, Pack, notes, scheduler reports
+#   Plugins: collectors.d/*.sh — personal collectors (Scout, bot QA, publications, etc.)
 #
-# Плагин = bash-файл с функцией collect_NAME() → stdout JSON + комментарий TARGET
+# Plugin = a bash file with a function collect_NAME() → stdout JSON + a TARGET comment
 #   # COLLECTOR: name
 #   # TARGET: 2_7_iwe | 2_8_ecosystem | 2_9_knowledge
 #   collect_name() { echo '{"key": "value"}' }
 #
-# Использование:
-#   dt-collect.sh           # собрать и записать
-#   dt-collect.sh --dry-run # показать JSON, не записывать
+# Usage:
+#   dt-collect.sh           # collect and write
+#   dt-collect.sh --dry-run # show JSON, do not write
 #
-# Триггер: scheduler.sh dispatch dt-collect (ежедневно, после code-scan)
-# Зависимости:
-#   WAKATIME_API_KEY  — в ~/.config/aist/env
-#   NEON_URL          — в ~/.config/aist/env (connection string)
-#   DT_USER_ID        — в ~/.config/aist/env (Ory UUID)
+# Trigger: scheduler.sh dispatch dt-collect (daily, after code-scan)
+# Dependencies:
+#   WAKATIME_API_KEY  — in ~/.config/aist/env
+#   NEON_URL          — in ~/.config/aist/env (connection string)
+#   DT_USER_ID        — in ~/.config/aist/env (Ory UUID)
 
 set -euo pipefail
 
@@ -30,8 +30,17 @@ portable_date_offset() {
 }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
-WORKSPACE="$HOME/IWE"
-GOVERNANCE_DIR="${GOVERNANCE_DIR:-$WORKSPACE/DS-strategy}"
+# issue #875: the workspace comes from the environment, not from a folder name
+# guessed under $HOME - an install outside the default folder otherwise reads another
+# workspace's data without a single error.
+WORKSPACE="${IWE_WORKSPACE:-$HOME/IWE}"
+# issue #1106: this fell back to the literal "DS-strategy" directly,
+# ignoring IWE_GOVERNANCE_REPO — every other script that resolves a
+# governance-repo path (roles/strategist/scripts/strategist.sh,
+# roles/synchronizer/scripts/daily-report.sh, roles/synchronizer/scripts/
+# templates/*.sh, roles/extractor/scripts/extractor.sh) nests the env var
+# inside the default instead.
+GOVERNANCE_DIR="${GOVERNANCE_DIR:-$WORKSPACE/${IWE_GOVERNANCE_REPO:-DS-strategy}}"
 LOG_DIR="$HOME/logs/synchronizer"
 DATE=$(date +%Y-%m-%d)
 LOG_FILE="$LOG_DIR/dt-collect-$DATE.log"
@@ -48,13 +57,13 @@ if [ -f "$ENV_FILE" ]; then
 fi
 
 log() {
-    # tee → stderr, чтобы лог не попадал в $(collect_*) и не ломал JSON.
+    # tee → stderr, so the log does not end up in $(collect_*) and does not break JSON.
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] [dt-collect] $1" | tee -a "$LOG_FILE" >&2
 }
 
 log "=== DT Collect Started ==="
 
-# Проверка обязательных env vars (skip при --dry-run)
+# Check of required env vars (skip with --dry-run)
 if [ "$DRY_RUN" = false ]; then
     if [ -z "${NEON_URL:-}" ]; then
         log "NEON_URL not set — skipping"
@@ -79,7 +88,7 @@ collect_wakatime() {
 
     local ENCODED
     ENCODED=$(echo -n "$WAKATIME_API_KEY" | base64)
-    local API="https://wakatime.com/api/v1/users/current"
+    local API="https://api.wakatime.com/api/v1/users/current"
 
     # Today
     local TODAY_RESP
@@ -143,7 +152,7 @@ print(json.dumps(result))
 }
 
 # ============================================================
-# 2. Git Stats (все репо в {{WORKSPACE_DIR}}/)
+# 2. Git Stats (all repos in $WORKSPACE/)
 # ============================================================
 
 collect_git() {
@@ -151,11 +160,18 @@ collect_git() {
 import subprocess, json, os
 from datetime import datetime, timedelta
 
-workspace = os.path.expanduser('{{WORKSPACE_DIR}}')
+workspace = os.path.expanduser('$WORKSPACE')
 repos = []
+seen_real = set()
 for name in sorted(os.listdir(workspace)):
     path = os.path.join(workspace, name)
+    # A symlink alias (DS-strategy -> DS-strategy on the Mac) is the same repo:
+    # count it once, otherwise commits_7d/30d double (WP-5 F74).
+    real = os.path.realpath(path)
+    if real in seen_real:
+        continue
     if os.path.isdir(os.path.join(path, '.git')):
+        seen_real.add(real)
         repos.append((name, path))
 
 def git_count(path, since):
@@ -234,8 +250,24 @@ print(json.dumps(result))
 # 3. Claude Code Sessions
 # ============================================================
 
+# The log of session opens belongs to session-guard.sh, and the author's guard
+# and the template's guard keep it in different places: ask the guard next to
+# this script (the template layout), then the workspace one (WP-529 F248).
+session_open_log() {
+    local guard
+    for guard in "$SCRIPT_DIR/../../../scripts/session-guard.sh" "$WORKSPACE/scripts/session-guard.sh"; do
+        [ -f "$guard" ] || continue
+        IWE_ROOT="$WORKSPACE" IWE_GOVERNANCE_REPO="$(basename "$GOVERNANCE_DIR")" \
+            bash "$guard" open-log-path 2>/dev/null && return 0
+    done
+    echo "dt-collect: no session-guard.sh answered open-log-path, session opens not counted" >&2
+    return 1
+}
+
 collect_sessions() {
-    local SESSION_LOG="$GOVERNANCE_DIR/inbox/open-sessions.log"
+    # This metric counts opens over time, so read the guard's append-only history.
+    local SESSION_LOG
+    SESSION_LOG=$(session_open_log) || SESSION_LOG=""
 
     python3 -c "
 import json, os, re
@@ -266,11 +298,16 @@ if os.path.exists(log_path):
 
 # Also count from git log (more reliable — sessions leave commits)
 import subprocess
-workspace = os.path.expanduser('{{WORKSPACE_DIR}}')
+workspace = os.path.expanduser('$WORKSPACE')
 git_sessions_7d = 0
-for name in os.listdir(workspace):
+seen_real = set()
+for name in sorted(os.listdir(workspace)):
     path = os.path.join(workspace, name)
+    real = os.path.realpath(path)  # symlink alias = same repo, count once (WP-5 F74)
+    if real in seen_real:
+        continue
     if os.path.isdir(os.path.join(path, '.git')):
+        seen_real.add(real)
         try:
             out = subprocess.check_output(
                 ['git', '-C', path, 'log', '--since=7 days ago', '--format=%aI', '--no-merges'],
@@ -295,11 +332,14 @@ print(json.dumps(result))
 # ============================================================
 
 collect_wp() {
-    # Источник: WP-REGISTRY.md (после ОПТ-4/WP-297 Ф6.3 таблица РП удалена из MEMORY.md).
-    # Формат строки: | <NNN> | <P> | <Название> | <Ст> | <Репо> | <Бюджет> |
-    # Статусы: ✅ done · 🔄 in_progress · ⏳ pending · 📦 archived · ↗️ merged · 🧪 testing
+    # Source: WP-REGISTRY.md (after OPT-4/WP-297 Phase 6.3 the WP table was removed from MEMORY.md).
+    # Row format: | <NNN> | <P> | <Title> | <St> | <Repo> | <Budget> |
+    # Statuses: ✅ done · 🔄 in_progress · ⏳ pending · 📦 archived · ↗️ merged · 🧪 testing
     local REGISTRY_FILE="$GOVERNANCE_DIR/docs/WP-REGISTRY.md"
-    local MEMORY_FILE="$HOME/.claude/projects/-Users-$(whoami)-IWE/memory/MEMORY.md"
+    # issue #875: was "$HOME/.claude/projects/-Users-$(whoami)-IWE/memory/...", which
+    # assumes the folder is literally named IWE and read a foreign workspace's
+    # memory otherwise. memory/ inside the workspace is the symlink to the real one.
+    local MEMORY_FILE="$WORKSPACE/memory/MEMORY.md"
 
     python3 -c "
 import json, os
@@ -677,7 +717,7 @@ collect_pack() {
     python3 -c "
 import json, os, re
 
-workspace = os.path.expanduser('{{WORKSPACE_DIR}}')
+workspace = os.path.expanduser('$WORKSPACE')
 pack_stats = {}
 total_md = 0
 total_entities = 0

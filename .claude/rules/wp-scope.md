@@ -1,8 +1,6 @@
-# WP Scope Rules — Umbrella РП
+# WP Scope Rules
 
-When reading a wp-context file with `umbrella: true` and `agent_scope: open-only`:
+Any wp-context: read only `pending`/`in_progress`/`blocked` phases; skip done/closed/defer unless the user asks or the task needs one (long done-tails waste tokens). Umbrella cards with `agent_scope: open-only` (WP-5, WP-7): mandatory, no implicit-need exception. Actualization, any card and its archive: `grep` closed items by subject name and read the hits — pilot decisions live there (WP-561 Ф60).
 
-1. Read **ONLY** sections/phases marked as `pending`, `in_progress`, or `blocked`.
-2. Do **NOT** read archived/done/closed/defer phases unless the user explicitly asks.
-
-Rationale: umbrella files have long tails of done phases that consume tokens and introduce irrelevant context. The specific WP numbers are declared in the file's frontmatter (`agent_note`).
+<!-- USER-SPACE -->
+<!-- /USER-SPACE -->

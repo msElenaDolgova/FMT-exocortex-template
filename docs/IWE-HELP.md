@@ -25,14 +25,14 @@ IWE (Intellectual Work Environment) — интеллектуальная раб�
 | **Методы** | Процедуры «как делать» | Протокол ОРЗ, Capture-to-Pack, ArchGate, KE, Note-Review |
 | **Рабочие продукты** | Что производится | DS-strategy, Pack-документы, DS-проекты, события ЦД |
 
-Полная архитектурная модель: [LEARNING-PATH.md § 1.2](LEARNING-PATH.md). Source-of-truth: `DP.IWE.001` (через Gateway: `knowledge_search("IWE архитектура")`).
+Полная архитектурная модель: [путь изучения, глава 1, § 1.2](learning-path/01-what-is-iwe.md). Source-of-truth: `DP.IWE.001` (через Gateway: `knowledge_search("IWE архитектура")`).
 
 ---
 
 ## Что нужно для установки
 
 ### Обязательно
-- macOS, Linux или Windows (через WSL)
+- macOS, Linux или Windows (через Git Bash — WSL не обязателен, не проверено вживую на реальном Windows, см. [SETUP-GUIDE.md § Windows](SETUP-GUIDE.md#00-windows-без-wsl))
 - Git + GitHub аккаунт + GitHub CLI (`gh`)
 - Node.js v18+ и npm
 - Claude Code CLI (`npm install -g @anthropic-ai/claude-code`)
@@ -65,8 +65,7 @@ MCP (Model Context Protocol) — протокол, через который Cla
 
 | Сервер | Что даёт | Инструменты |
 |--------|---------|-------------|
-| **knowledge-mcp** (Workers: `knowledge-mcp.aisystant.workers.dev/mcp`) | 16 knowledge-инструментов, быстрый старт (Cloudflare Workers) | `search`, `get_cognitive_brief`, `knowledge_search`, `knowledge_get_document`, `knowledge_list_sources`, `knowledge_feedback`, и др. |
-| **iwe-knowledge** (Gateway: `mcp.aisystant.com/mcp`) | Полный каталог 62+ инструментов: знания, цифровой двойник, агенты, Telegram | `knowledge_search`, `knowledge_get_document`, `dt_read_digital_twin`, `send_telegram_message`, `agent_status_*`, и др. |
+| **iwe-knowledge** (Gateway: `mcp.aisystant.com/mcp`) | Поиск по Pack-репо, руководствам, DS (~5400 документов) + цифровой двойник | `knowledge_search`, `knowledge_get_document`, `knowledge_list_sources`, `dt_read_digital_twin`, `dt_write_digital_twin`, `dt_describe_by_path` |
 
 > Поиск по руководствам: `knowledge_search("запрос", source_type="guides")`.
 
@@ -80,11 +79,13 @@ MCP подключается через https://claude.ai/settings/connectors (�
 > Полный реестр ролей: `DP.ROLE.001` (через Gateway: `knowledge_search("реестр ролей агентов")`).
 
 ### Стратег (R1)
-Планирование и рефлексия. Каждое утро (Вт-Вс) формирует план дня из коммитов вчера. Понедельник — подготовка к недельной сессии. Вечером (23:00) — разбор заметок из Telegram.
+Планирование и рефлексия. Каждое утро (Вт-Вс) формирует план дня из коммитов вчера. Понедельник — подготовка к недельной сессии. Заметки из Telegram автоматически не разбираются: разбор идёт вручную (секция «Разбор заметок» в плане дня, просьба «разбери заметки» в сессии Claude Code или команда `note-review` ниже).
 
 Ручной запуск (в терминале или встроенном терминале VS Code):
 ```bash
 bash ~/IWE/FMT-exocortex-template/roles/strategist/scripts/strategist.sh day-plan
+# Разбор заметок: из терминала только пометки ✅предложено и предложения, архив только в сессии Claude Code, по вашему слову
+bash ~/IWE/FMT-exocortex-template/roles/strategist/scripts/strategist.sh note-review
 ```
 
 ### Экстрактор (R2)
@@ -135,6 +136,15 @@ bash update.sh          # обновить
 bash update.sh --check  # проверить без применения
 ```
 
+Для запросов к GitHub обновлятор сначала использует непустой `GH_TOKEN`, затем
+`GITHUB_TOKEN`, затем авторизованный `gh`, и только без явной авторизации —
+анонимный `curl`. Ошибка явного токена или `gh` останавливает обновление без
+понижения до анонимного доступа; значение токена не передаётся в аргументах
+процесса и не печатается в трассировке. Для запроса с токеном `CURL_OPTS`
+принимает только `--insecure` и числовые параметры ожидания/повторов;
+трассировка, дополнительные заголовки, конфигурация и файлы вывода блокируются
+до сетевого запроса; пользовательский `.curlrc` для такого запроса отключён.
+
 Обновляются: CLAUDE.md, memory/ (кроме MEMORY.md), промпты ролей, скрипты.
 НЕ трогаются: MEMORY.md, DS-strategy/, routing.md, личные настройки.
 
@@ -146,7 +156,7 @@ bash update.sh --check  # проверить без применения
 - `.Текст заметки` (точка + текст)
 - `.` + ответ/пересылка на сообщение
 
-Заметки попадают в `DS-strategy/inbox/fleeting-notes.md`. Стратег разбирает вечером (Note-Review).
+Заметки попадают в `DS-strategy/inbox/fleeting-notes.md` и ждут вашего решения. Разбор (Note-Review) идёт вручную, по вечерам он сам не запускается. Три способа: секция «Разбор заметок» в плане дня (мини-разбор в Открытии дня); просьба «разбери заметки» в сессии Claude Code (все шаги по инструкции `roles/strategist/prompts/note-review.md`, архив только по вашему слову); команда `bash ~/IWE/FMT-exocortex-template/roles/strategist/scripts/strategist.sh note-review` в терминале (только пометки `✅предложено` и предложения, без архива).
 
 ---
 

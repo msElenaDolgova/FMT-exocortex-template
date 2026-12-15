@@ -1,11 +1,14 @@
 ---
 name: iwe-rules-review
-description: "Еженедельное ревью культуры работы IWE (элемент 14 — Эволюция системы). Запускается при Week Close."
+description: "Weekly review of IWE work culture (element 14 — System Evolution). Runs during Week Close."
 argument-hint: ""
 version: 1.0.0
+browser_safe: false
 routing:
   executor: haiku
   deterministic: false
+audience: user
+runs_on: [claude, kimi, codex]
 ---
 
 # Ревью культуры работы IWE

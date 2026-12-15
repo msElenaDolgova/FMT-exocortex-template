@@ -1,20 +1,21 @@
 #!/bin/bash
-# code-scan.sh — ночное сканирование Downstream-репо (статистика активности)
+# code-scan.sh — nightly scan of Downstream repos (activity statistics)
 #
-# Обходит downstream-репозитории, собирает коммиты за последние 24ч,
-# логирует активность.
+# Walks the downstream repositories, collects commits for the last 24h,
+# logs the activity.
 #
-# Использование:
-#   code-scan.sh           # сканировать все downstream-репо
-#   code-scan.sh --dry-run # показать что найдёт, не записывать
+# Usage:
+#   code-scan.sh           # scan all downstream repos
+#   code-scan.sh --dry-run # show what it finds, do not write
 #
-# Триггер: scheduler.sh dispatch (ежедневно)
+# Trigger: scheduler.sh dispatch (daily)
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-WORKSPACE="{{WORKSPACE_DIR}}"
-LOG_DIR="{{HOME_DIR}}/logs/synchronizer"
+# WP-273 0.29.4 R6.1 fix (issue #271): runtime resolve instead of build-time {{WORKSPACE_DIR}} — as in strategist.sh.
+WORKSPACE="${IWE_WORKSPACE:-$HOME/IWE}"
+LOG_DIR="$HOME/logs/synchronizer"
 DATE=$(date +%Y-%m-%d)
 LOG_FILE="$LOG_DIR/code-scan-$DATE.log"
 
@@ -27,14 +28,14 @@ log() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] [code-scan] $1" | tee -a "$LOG_FILE"
 }
 
-# === Обнаружение Downstream-репо ===
+# === Downstream repo discovery ===
 
 discover_repos() {
     local repos=()
 
-    # Governance-репо — исключаем из сканирования
+    # Governance repo — excluded from scanning
     local exclude=(
-        "{{GOVERNANCE_REPO}}"
+        "${IWE_GOVERNANCE_REPO:-DS-strategy}"
     )
 
     for dir in "$WORKSPACE"/DS-*/; do
@@ -49,17 +50,22 @@ discover_repos() {
         repos+=("$dir")
     done
 
+    # bash < 4.4 treats "${repos[@]}" of an empty array as unbound under set -u
+    # (issue #1471); an empty set is a normal state, not an error.
+    [ "${#repos[@]}" -eq 0 ] && return 0
     printf '%s\n' "${repos[@]}"
 }
 
-# === Основной цикл ===
+# === Main loop ===
 
 scan_repos() {
     local total_repos=0
     local total_commits=0
+    local discovered=0
 
     while IFS= read -r repo_dir; do
         repo_dir="${repo_dir%/}"
+        discovered=$((discovered + 1))
         local repo_name
         repo_name=$(basename "$repo_dir")
 
@@ -80,9 +86,14 @@ scan_repos() {
 
     done < <(discover_repos)
 
+    if [ "$discovered" -eq 0 ]; then
+        log "Нет репозиториев для сканирования (DS-* с .git, кроме репозитория управления)"
+        return 0
+    fi
+
     log "Итого: $total_repos репо, $total_commits коммитов"
 
-    # Уведомление в Telegram
+    # Telegram notification
     if [ "$DRY_RUN" = false ] && [ "$total_repos" -gt 0 ]; then
         "$SCRIPT_DIR/notify.sh" synchronizer code-scan 2>/dev/null || true
     fi
